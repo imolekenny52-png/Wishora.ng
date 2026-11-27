@@ -1,0 +1,9 @@
+.DS_Store
+.expo/
+node_modules/
+
+android/.gradle/
+android/app/build/
+android/build/
+ios/build/
+node_modules

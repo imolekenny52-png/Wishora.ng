@@ -1,0 +1,161 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function canReadPostData(post) {
+      return (signedIn() && post.visibility == 'public')
+        || (signedIn() && post.authorId == request.auth.uid)
+        || (
+          signedIn()
+          && !('authorId' in post)
+          && post.ownerId == request.auth.uid
+        )
+        || (
+          signedIn()
+          && post.approvedCircleMemberIds is list
+          && request.auth.uid in post.approvedCircleMemberIds
+        )
+        || post.shareEnabled == true;
+    }
+
+    function validPost(post) {
+      return post.authorId is string
+        && post.authorName is string
+        && post.authorHandle is string
+        && post.visibility in ['public', 'private_circle']
+        && post.createdAt is timestamp
+        && post.shareEnabled is bool
+        && post.approvedCircleMemberIds is list;
+    }
+
+    function ownsList(listId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/lists/$(listId))
+        && get(/databases/$(database)/documents/lists/$(listId)).data.ownerId == request.auth.uid;
+    }
+
+    function ownsListAfterWrite(listId) {
+      return signedIn()
+        && (
+          (
+            exists(/databases/$(database)/documents/lists/$(listId))
+            && get(/databases/$(database)/documents/lists/$(listId)).data.ownerId == request.auth.uid
+          )
+          || (
+            existsAfter(/databases/$(database)/documents/lists/$(listId))
+            && getAfter(/databases/$(database)/documents/lists/$(listId)).data.ownerId == request.auth.uid
+          )
+        );
+    }
+
+    function validList(listData) {
+      return listData.ownerId is string
+        && listData.visibility in ['global', 'circle'];
+    }
+
+    function isClaimNotificationForOwner(userId) {
+      return signedIn()
+        && request.resource.data.type == 'offer_claimed'
+        && request.resource.data.relatedPostId is string
+        && exists(/databases/$(database)/documents/posts/$(request.resource.data.relatedPostId))
+        && get(/databases/$(database)/documents/posts/$(request.resource.data.relatedPostId)).data.authorId == userId
+        && exists(/databases/$(database)/documents/postClaims/$(request.resource.data.relatedPostId))
+        && get(/databases/$(database)/documents/postClaims/$(request.resource.data.relatedPostId)).data.status == 'Claimed';
+    }
+
+    // createPost and createWishlist write public/private post documents here.
+    match /posts/{postId} {
+      allow get: if canReadPostData(resource.data);
+
+      allow list: if (signedIn() && resource.data.visibility == 'public')
+        || (signedIn() && resource.data.authorId == request.auth.uid)
+        || (signedIn() && resource.data.ownerId == request.auth.uid)
+        || (
+          signedIn()
+          && resource.data.approvedCircleMemberIds is list
+          && request.auth.uid in resource.data.approvedCircleMemberIds
+        );
+
+      allow create: if signedIn()
+        && request.resource.data.authorId == request.auth.uid
+        && validPost(request.resource.data);
+
+      allow update: if signedIn()
+        && (
+          resource.data.authorId == request.auth.uid
+          || (!('authorId' in resource.data) && resource.data.ownerId == request.auth.uid)
+        )
+        && request.resource.data.authorId == request.auth.uid
+        && validPost(request.resource.data);
+
+      allow delete: if signedIn()
+        && (
+          resource.data.authorId == request.auth.uid
+          || (!('authorId' in resource.data) && resource.data.ownerId == request.auth.uid)
+        );
+
+    }
+
+    match /postClaims/{postId} {
+      allow get: if exists(/databases/$(database)/documents/posts/$(postId))
+        && canReadPostData(get(/databases/$(database)/documents/posts/$(postId)).data);
+
+      allow list: if false;
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['status', 'createdAt'])
+        && request.resource.data.status == 'Claimed'
+        && request.resource.data.createdAt == request.time
+        && !exists(/databases/$(database)/documents/postClaims/$(postId))
+        && exists(/databases/$(database)/documents/posts/$(postId))
+        && get(/databases/$(database)/documents/posts/$(postId)).data.isOffer == true
+        && get(/databases/$(database)/documents/posts/$(postId)).data.authorId != request.auth.uid
+        && canReadPostData(get(/databases/$(database)/documents/posts/$(postId)).data);
+
+      allow update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow read, write: if signedIn() && request.auth.uid == userId;
+
+      match /notifications/{notificationId} {
+        allow read, update, delete: if signedIn() && request.auth.uid == userId;
+        allow create: if signedIn()
+          && (
+            request.auth.uid == userId
+            || isClaimNotificationForOwner(userId)
+          );
+      }
+    }
+
+    // createWishlist writes each registry and its items subcollection in one batch.
+    match /lists/{listId} {
+      allow read: if signedIn()
+        && (resource.data.ownerId == request.auth.uid || resource.data.visibility == 'global');
+
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && validList(request.resource.data);
+
+      allow update: if signedIn()
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == resource.data.ownerId;
+
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+
+      match /items/{itemId} {
+        allow read: if signedIn()
+          && (
+            get(/databases/$(database)/documents/lists/$(listId)).data.ownerId == request.auth.uid
+            || get(/databases/$(database)/documents/lists/$(listId)).data.visibility == 'global'
+          );
+
+        allow create, update, delete: if ownsListAfterWrite(listId);
+      }
+    }
+  }
+}

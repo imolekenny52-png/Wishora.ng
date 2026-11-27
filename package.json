@@ -1,0 +1,42 @@
+{
+  "name": "wishora",
+  "version": "1.0.0",
+  "main": "node_modules/expo/AppEntry.js",
+  "scripts": {
+    "start": "expo start",
+    "ios": "expo run:ios",
+    "android": "expo run:android",
+    "web": "expo start --web",
+    "lint": "expo lint"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@expo/vector-icons": "^15.1.1",
+    "@react-native-firebase/app": "^27.1.0",
+    "@react-native-firebase/auth": "^27.1.0",
+    "@react-native-firebase/firestore": "27.1.0",
+    "@types/react": "~19.2.4",
+    "expo": "~57.0.34",
+    "expo-build-properties": "~57.0.24",
+    "expo-font": "~57.0.4",
+    "expo-image-picker": "~57.0.22",
+    "expo-linking": "~57.0.14",
+    "expo-splash-screen": "~57.0.12",
+    "expo-status-bar": "^57.0.1",
+    "firebase": "^13.0.0",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-native": "0.86.3",
+    "react-native-safe-area-context": "~5.7.0",
+    "react-native-web": "~0.21.0",
+    "typescript": "~6.0.3"
+  },
+  "devDependencies": {
+    "@types/react": "~19.2.4",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~57.0.2",
+    "typescript": "~6.0.3"
+  }
+}
