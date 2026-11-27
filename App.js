@@ -1890,7 +1890,11 @@ function MainApp() {
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={[styles.scrollArea, { marginBottom: 84 }]} showsVerticalScrollIndicator={false}>
+          <ScrollView
+            style={[styles.scrollArea, { marginBottom: 84 }]}
+            contentContainerStyle={{ paddingBottom: 120 }}
+            showsVerticalScrollIndicator={false}
+          >
             <View style={styles.heroSection}>
               <Text style={[styles.heroTitle, { color: theme.text }]}>Celebrate your milestones,</Text>
               <Text style={[styles.heroSub, { color: theme.textDim }]}>
@@ -2035,7 +2039,7 @@ function MainApp() {
           {/* FEED LIST WITH PROPER TOP CLEARANCE SO CARDS ARE NOT BURIED */}
           <ScrollView 
             style={styles.scrollArea} 
-            contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 100 }}
+            contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 120 }}
             showsVerticalScrollIndicator={false}
           >
             {firestoreError ? (
@@ -2812,7 +2816,11 @@ function MainApp() {
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={[styles.scrollArea, { marginBottom: 84 }]} showsVerticalScrollIndicator={false}>
+          <ScrollView
+            style={[styles.scrollArea, { marginBottom: 84 }]}
+            contentContainerStyle={{ paddingBottom: 120 }}
+            showsVerticalScrollIndicator={false}
+          >
             <View style={[styles.cardSurface, { backgroundColor: theme.card, borderColor: theme.border, padding: 18, marginBottom: 14 }]}>
               <Text style={{ fontSize: 18, fontWeight: '800', color: theme.text }}>Trending Categories</Text>
               <Text style={{ color: theme.textDim, fontSize: 13, marginTop: 2, marginBottom: 12 }}>
@@ -2896,7 +2904,11 @@ function MainApp() {
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={[styles.scrollArea, { marginBottom: 84 }]} showsVerticalScrollIndicator={false}>
+          <ScrollView
+            style={[styles.scrollArea, { marginBottom: 84 }]}
+            contentContainerStyle={{ paddingBottom: 120 }}
+            showsVerticalScrollIndicator={false}
+          >
             {firestoreError ? (
               <Text style={{ color: '#DC2626', marginBottom: 12 }}>{firestoreError}</Text>
             ) : null}
@@ -2958,7 +2970,11 @@ function MainApp() {
             </View>
           </View>
 
-          <ScrollView style={[styles.scrollArea, { marginBottom: 84 }]} showsVerticalScrollIndicator={false}>
+          <ScrollView
+            style={[styles.scrollArea, { marginBottom: 84 }]}
+            contentContainerStyle={{ paddingBottom: 120 }}
+            showsVerticalScrollIndicator={false}
+          >
             <View style={{ alignItems: 'center', marginVertical: 14 }}>
               <TouchableOpacity
                 style={[styles.profileAvatarLarge, { backgroundColor: theme.card, borderColor: theme.border }]}
@@ -3602,7 +3618,10 @@ function MainApp() {
       {/* ==================================================================== */}
       {/* BOTTOM NAVIGATION BAR (POLISHED LIGHT THEME)                         */}
       {/* ==================================================================== */}
-      <View style={[styles.bottomNavContainer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+      <View style={[styles.bottomNavContainer, {
+        paddingBottom: Math.max(insets.bottom, 16),
+        backgroundColor: isDark ? '#121212' : '#FFFFFF'
+      }]}>
         <View style={[styles.bottomNavPill, { backgroundColor: theme.card, borderColor: theme.border, shadowColor: theme.shadow }]}>
           <TouchableOpacity style={styles.navItem} onPress={() => setCurrentScreen('home')}>
             <Ionicons name="list-outline" size={21} color={currentScreen === 'home' ? theme.primary : theme.textMuted} />
@@ -3756,7 +3775,7 @@ const styles = StyleSheet.create({
   modalInput: { borderRadius: 14, borderWidth: 1, paddingHorizontal: 14, height: 48, fontSize: 14, marginVertical: 6 },
   termsHeading: { fontSize: 13, fontWeight: '800', marginTop: 12, marginBottom: 4 },
   termsText: { fontSize: 12, lineHeight: 18 },
-  bottomNavContainer: { position: 'absolute', bottom: 0, left: 0, right: 0, paddingHorizontal: 16, backgroundColor: 'transparent' },
+  bottomNavContainer: { position: 'absolute', bottom: 0, left: 0, right: 0, paddingHorizontal: 16, zIndex: 1000, elevation: 20 },
   bottomNavPill: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', borderRadius: 32, height: 64, borderWidth: 1, elevation: 8, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.12, shadowRadius: 12 },
   navItem: { alignItems: 'center', justifyContent: 'center', height: '100%', flex: 1 },
   navItemLabel: { fontSize: 10, fontWeight: '700', marginTop: 3 }
