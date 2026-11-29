@@ -6,26 +6,45 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
     function canReadPostData(post) {
-      return (signedIn() && post.visibility == 'public')
-        || (signedIn() && post.authorId == request.auth.uid)
-        || (
-          signedIn()
-          && !('authorId' in post)
-          && post.ownerId == request.auth.uid
-        )
-        || (
-          signedIn()
-          && post.approvedCircleMemberIds is list
-          && request.auth.uid in post.approvedCircleMemberIds
-        )
-        || post.shareEnabled == true;
+      return signedIn()
+        && (
+          isAdmin()
+          || post.ownerId == request.auth.uid
+          || post.authorId == request.auth.uid
+          || (
+            post.moderationStatus == 'approved'
+            && (
+              post.visibility == 'public'
+              || post.shareEnabled == true
+              || (
+                post.approvedCircleMemberIds is list
+                && request.auth.uid in post.approvedCircleMemberIds
+              )
+            )
+          )
+        );
     }
 
     function validPost(post) {
       return post.authorId is string
+        && post.ownerId is string
+        && post.id is string
         && post.authorName is string
         && post.authorHandle is string
+        && post.type in ['request', 'offer']
+        && post.isOffer is bool
+        && (
+          (post.type == 'request' && post.isOffer == false)
+          || (post.type == 'offer' && post.isOffer == true)
+        )
+        && (post.isOffer == false || post.get('status', 'Available') == 'Available')
+        && post.moderationStatus in ['pending', 'approved', 'rejected']
         && post.visibility in ['public', 'private_circle']
         && post.createdAt is timestamp
         && post.shareEnabled is bool
@@ -67,56 +86,84 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/postClaims/$(request.resource.data.relatedPostId)).data.status == 'Claimed';
     }
 
-    // createPost and createWishlist write public/private post documents here.
     match /posts/{postId} {
-      allow get: if canReadPostData(resource.data);
-
-      allow list: if (signedIn() && resource.data.visibility == 'public')
-        || (signedIn() && resource.data.authorId == request.auth.uid)
-        || (signedIn() && resource.data.ownerId == request.auth.uid)
-        || (
-          signedIn()
-          && resource.data.approvedCircleMemberIds is list
-          && request.auth.uid in resource.data.approvedCircleMemberIds
-        );
+      allow get, list: if canReadPostData(resource.data);
 
       allow create: if signedIn()
         && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.id == postId
+        && request.resource.data.moderationStatus == 'pending'
+        && request.resource.data.createdAt == request.time
         && validPost(request.resource.data);
 
-      allow update: if signedIn()
-        && (
-          resource.data.authorId == request.auth.uid
-          || (!('authorId' in resource.data) && resource.data.ownerId == request.auth.uid)
-        )
+      allow update: if (
+        isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['moderationStatus'])
+        && request.resource.data.moderationStatus in ['approved', 'rejected']
+        && validPost(request.resource.data)
+      ) || (
+        signedIn()
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == resource.data.ownerId
         && request.resource.data.authorId == request.auth.uid
-        && validPost(request.resource.data);
+        && request.resource.data.get('status', null) == resource.data.get('status', null)
+        && request.resource.data.get('isOffer', false) == resource.data.get('isOffer', false)
+        && request.resource.data.moderationStatus == 'pending'
+        && request.resource.data.createdAt == resource.data.get('createdAt', request.time)
+        && validPost(request.resource.data)
+      );
 
       allow delete: if signedIn()
-        && (
-          resource.data.authorId == request.auth.uid
-          || (!('authorId' in resource.data) && resource.data.ownerId == request.auth.uid)
-        );
-
+        && resource.data.ownerId == request.auth.uid;
     }
 
     match /postClaims/{postId} {
-      allow get: if exists(/databases/$(database)/documents/posts/$(postId))
-        && canReadPostData(get(/databases/$(database)/documents/posts/$(postId)).data);
+      allow get: if isAdmin()
+        || (
+          signedIn()
+          && exists(/databases/$(database)/documents/posts/$(postId))
+          && canReadPostData(get(/databases/$(database)/documents/posts/$(postId)).data)
+        );
 
-      allow list: if false;
+      allow list: if isAdmin();
 
       allow create: if signedIn()
+        && !exists(/databases/$(database)/documents/postClaims/$(postId))
         && request.resource.data.keys().hasOnly(['status', 'createdAt'])
+        && request.resource.data.keys().hasAll(['status', 'createdAt'])
         && request.resource.data.status == 'Claimed'
         && request.resource.data.createdAt == request.time
-        && !exists(/databases/$(database)/documents/postClaims/$(postId))
         && exists(/databases/$(database)/documents/posts/$(postId))
+        && get(/databases/$(database)/documents/posts/$(postId)).data.type == 'offer'
         && get(/databases/$(database)/documents/posts/$(postId)).data.isOffer == true
+        && get(/databases/$(database)/documents/posts/$(postId)).data.moderationStatus == 'approved'
+        && get(/databases/$(database)/documents/posts/$(postId)).data.ownerId != request.auth.uid
         && get(/databases/$(database)/documents/posts/$(postId)).data.authorId != request.auth.uid
         && canReadPostData(get(/databases/$(database)/documents/posts/$(postId)).data);
 
-      allow update, delete: if false;
+      allow update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['status', 'createdAt'])
+        && request.resource.data.keys().hasAll(['status', 'createdAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && (
+          (
+            resource.data.status == 'Claimed'
+            && request.resource.data.status in ['Disputed', 'Resolved', 'Cancelled']
+          )
+          || (
+            resource.data.status == 'Disputed'
+            && request.resource.data.status in ['Resolved', 'Cancelled']
+          )
+        )
+        && request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if isAdmin();
+    }
+
+    match /admins/{adminId} {
+      allow get: if signedIn() && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
     }
 
     match /users/{userId} {
@@ -132,7 +179,6 @@ service cloud.firestore {
       }
     }
 
-    // createWishlist writes each registry and its items subcollection in one batch.
     match /lists/{listId} {
       allow read: if signedIn()
         && (resource.data.ownerId == request.auth.uid || resource.data.visibility == 'global');

@@ -9,6 +9,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
   where,
   writeBatch
 } from '@react-native-firebase/firestore';
@@ -29,7 +30,8 @@ function timestampValue(value) {
 export function subscribeToPosts(onData, onError) {
   const publicPosts = query(
     collection(db, 'posts'),
-    where('visibility', '==', 'public')
+    where('visibility', '==', 'public'),
+    where('moderationStatus', '==', 'approved')
   );
   const postsById = new Map();
   const claimSubscriptions = new Map();
@@ -58,7 +60,8 @@ export function subscribeToPosts(onData, onError) {
             if (!currentPost) return;
             postsById.set(entry.id, {
               ...currentPost,
-              status: claim.exists() ? 'Claimed' : (currentPost.status || 'Available')
+              status: claim.exists() ? claim.data().status : (currentPost.status || 'Available'),
+              hasClaim: claim.exists()
             });
             publish();
           },
@@ -77,13 +80,35 @@ export function subscribeToPosts(onData, onError) {
   };
 }
 
+export function subscribeToUserPosts(uid, onData, onError) {
+  const userPosts = query(collection(db, 'posts'), where('ownerId', '==', uid));
+  return onSnapshot(userPosts, (snapshot) => {
+    onData(mapSnapshot(snapshot).sort((a, b) => timestampValue(b.createdAt) - timestampValue(a.createdAt)));
+  }, onError);
+}
+
+export function subscribeToAdmin(uid, onData, onError) {
+  return onSnapshot(doc(db, 'admins', uid), (snapshot) => onData(snapshot.exists()), onError);
+}
+
+export function subscribeToAdminPosts(onData, onError) {
+  return onSnapshot(collection(db, 'posts'), (snapshot) => {
+    onData(mapSnapshot(snapshot).sort((a, b) => timestampValue(b.createdAt) - timestampValue(a.createdAt)));
+  }, onError);
+}
+
+export function subscribeToAdminClaims(onData, onError) {
+  return onSnapshot(collection(db, 'postClaims'), (snapshot) => onData(mapSnapshot(snapshot)), onError);
+}
+
 export async function getPostById(postId) {
   const snapshot = await getDoc(doc(db, 'posts', postId));
   if (!snapshot.exists()) return null;
   const post = { ...snapshot.data(), id: snapshot.id };
   if (post.isOffer) {
     const claim = await getDoc(doc(db, 'postClaims', postId));
-    if (claim.exists()) post.status = 'Claimed';
+    post.hasClaim = claim.exists();
+    if (claim.exists()) post.status = claim.data().status;
   }
   return post;
 }
@@ -111,13 +136,18 @@ export async function migrateLegacyPublicPosts(uid, authorName, authorHandle) {
     legacyPosts.slice(offset, offset + 450).forEach((entry) => {
       const data = entry.data();
       batch.update(doc(db, 'posts', entry.id), {
+        id: entry.id,
         visibility: 'public',
         authorId: uid,
+        ownerId: data.ownerId || uid,
         authorName: data.authorName || data.seekerName || authorName,
         authorHandle: data.authorHandle || authorHandle,
         createdAt: data.createdAt || serverTimestamp(),
         shareEnabled: true,
-        approvedCircleMemberIds: []
+        approvedCircleMemberIds: [],
+        isOffer: data.isOffer === true,
+        type: data.isOffer === true ? 'offer' : 'request',
+        moderationStatus: data.moderationStatus || 'pending'
       });
     });
     await batch.commit();
@@ -172,6 +202,14 @@ export function createPost(post) {
   const reference = doc(collection(db, 'posts'));
   return setDoc(reference, { ...post, id: reference.id, createdAt: serverTimestamp() })
     .then(() => reference.id);
+}
+
+export function updatePostModeration(postId, moderationStatus) {
+  return updateDoc(doc(db, 'posts', postId), { moderationStatus });
+}
+
+export function updatePostClaimStatus(postId, status) {
+  return updateDoc(doc(db, 'postClaims', postId), { status });
 }
 
 export function createOfferClaim(postId) {

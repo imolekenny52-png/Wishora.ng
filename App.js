@@ -46,12 +46,18 @@ import {
   migrateLegacyPublicPosts,
   saveListItem,
   saveUser,
+  subscribeToAdmin,
+  subscribeToAdminClaims,
+  subscribeToAdminPosts,
   subscribeToDiscoverLists,
   subscribeToListItems,
   subscribeToLists,
   subscribeToNotifications,
   subscribeToPosts,
-  subscribeToUser
+  subscribeToUser,
+  subscribeToUserPosts,
+  updatePostClaimStatus,
+  updatePostModeration
 } from './firestoreClient';
 import {
   COOLDOWN_SECONDS,
@@ -127,6 +133,12 @@ function MainApp() {
   const [userProfileLoaded, setUserProfileLoaded] = useState(false);
   const [firestoreError, setFirestoreError] = useState('');
   const [notifications, setNotifications] = useState([]);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [userPosts, setUserPosts] = useState([]);
+  const [adminPosts, setAdminPosts] = useState([]);
+  const [adminClaims, setAdminClaims] = useState([]);
+  const [moderatingPostId, setModeratingPostId] = useState('');
+  const [updatingClaimPostId, setUpdatingClaimPostId] = useState('');
   const [isEditProfileModalOpen, setIsEditProfileModalOpen] = useState(false);
   const [editProfileName, setEditProfileName] = useState('');
   const [editProfileHandle, setEditProfileHandle] = useState('');
@@ -172,7 +184,7 @@ function MainApp() {
   const legacyPostMigrationStarted = useRef(new Set());
 
   // Navigation
-  const [currentScreen, setCurrentScreen] = useState('feed'); // 'home' | 'discover' | 'feed' | 'alerts' | 'profile' | 'create' | 'detail' | 'support_chat' | 'money_box'
+  const [currentScreen, setCurrentScreen] = useState('feed'); // 'home' | 'discover' | 'feed' | 'alerts' | 'profile' | 'admin' | 'create' | 'detail' | 'support_chat' | 'money_box'
   const [selectedListId, setSelectedListId] = useState('');
 
   // Wishora Wallet State (Escrow Ring-Fenced)
@@ -936,6 +948,10 @@ function MainApp() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(getAuth(), (user) => {
       setAuthenticatedUser(user || null);
+      setIsAdmin(false);
+      setUserPosts([]);
+      setAdminPosts([]);
+      setAdminClaims([]);
       setUserProfileLoaded(false);
       setFirestoreError('');
       if (!user) {
@@ -969,6 +985,14 @@ function MainApp() {
     if (!uid) return undefined;
 
     let active = true;
+    let unsubscribeAdminPosts = () => {};
+    let unsubscribeAdminClaims = () => {};
+    const stopAdminSubscriptions = () => {
+      unsubscribeAdminPosts();
+      unsubscribeAdminClaims();
+      unsubscribeAdminPosts = () => {};
+      unsubscribeAdminClaims = () => {};
+    };
     const handleFirestoreError = (error) => {
       const code = error?.code || 'unknown';
       console.error(`Firestore subscription failed (${code}):`, error);
@@ -977,6 +1001,26 @@ function MainApp() {
 
     const unsubscribePosts = subscribeToPosts((posts) => {
       if (active) setGlobalWishes(posts);
+    }, handleFirestoreError);
+    const unsubscribeUserPosts = subscribeToUserPosts(uid, (posts) => {
+      if (active) setUserPosts(posts);
+    }, handleFirestoreError);
+    const unsubscribeAdmin = subscribeToAdmin(uid, (admin) => {
+      if (!active) return;
+      setIsAdmin(admin);
+      stopAdminSubscriptions();
+      if (!admin) {
+        setCurrentScreen((screen) => screen === 'admin' ? 'feed' : screen);
+        setAdminPosts([]);
+        setAdminClaims([]);
+        return;
+      }
+      unsubscribeAdminPosts = subscribeToAdminPosts((posts) => {
+        if (active) setAdminPosts(posts);
+      }, handleFirestoreError);
+      unsubscribeAdminClaims = subscribeToAdminClaims((claims) => {
+        if (active) setAdminClaims(claims);
+      }, handleFirestoreError);
     }, handleFirestoreError);
 
     const unsubscribeUser = subscribeToUser(uid, (data) => {
@@ -1063,6 +1107,9 @@ function MainApp() {
     return () => {
       active = false;
       unsubscribePosts();
+      unsubscribeUserPosts();
+      unsubscribeAdmin();
+      stopAdminSubscriptions();
       unsubscribeUser();
       unsubscribeNotifications();
       unsubscribeLists();
@@ -1163,6 +1210,8 @@ function MainApp() {
 
       const newWish = {
         isOffer: false,
+        type: 'request',
+        moderationStatus: 'pending',
         authorId: authenticatedUser.uid,
         authorName: currentUser.name,
         authorHandle: currentUser.handle,
@@ -1231,6 +1280,8 @@ function MainApp() {
       // COMMUNITY OFFER CREATION
       const newOffer = {
         isOffer: true,
+        type: 'offer',
+        moderationStatus: 'pending',
         authorId: authenticatedUser.uid,
         authorName: currentUser.name,
         authorHandle: currentUser.handle,
@@ -1422,6 +1473,32 @@ function MainApp() {
     }, 700);
   };
 
+  const moderatePost = async (postId, moderationStatus) => {
+    if (!isAdmin) return;
+    setModeratingPostId(postId);
+    try {
+      await updatePostModeration(postId, moderationStatus);
+    } catch (error) {
+      console.error('Failed to update post moderation status:', error);
+      Alert.alert('Moderation Failed', friendlyError(error));
+    } finally {
+      setModeratingPostId('');
+    }
+  };
+
+  const updateClaimStatus = async (postId, status) => {
+    if (!isAdmin) return;
+    setUpdatingClaimPostId(postId);
+    try {
+      await updatePostClaimStatus(postId, status);
+    } catch (error) {
+      console.error('Failed to update claim status:', error);
+      Alert.alert('Claim Update Failed', friendlyError(error));
+    } finally {
+      setUpdatingClaimPostId('');
+    }
+  };
+
   // Filtered Global Wishes & Community Offers
   const filteredGlobalWishes = useMemo(() => {
     if (feedCategoryFilter === 'All') return globalWishes;
@@ -1429,6 +1506,15 @@ function MainApp() {
     if (feedCategoryFilter === 'Wishes') return globalWishes.filter(w => !w.isOffer);
     return globalWishes.filter(w => (w.category || '').toLowerCase().includes(feedCategoryFilter.toLowerCase()));
   }, [globalWishes, feedCategoryFilter]);
+
+  const pendingAdminPosts = useMemo(
+    () => adminPosts.filter((post) => post.moderationStatus === 'pending'),
+    [adminPosts]
+  );
+  const claimStatusByPostId = useMemo(
+    () => new Map(adminClaims.map((claim) => [claim.id, claim.status])),
+    [adminClaims]
+  );
 
   const filteredDiscoverLists = useMemo(() => {
     const filter = discoverCategory === 'More' ? discoverCustomCategory.trim() : discoverCategory;
@@ -2125,17 +2211,17 @@ function MainApp() {
                       <TouchableOpacity 
                         style={[
                           styles.primaryActionButton, 
-                          { flex: 1, marginTop: 0, backgroundColor: item.status === 'Claimed' ? '#94A3B8' : '#059669', paddingVertical: 12 }
+                          { flex: 1, marginTop: 0, backgroundColor: item.hasClaim ? '#94A3B8' : '#059669', paddingVertical: 12 }
                         ]}
-                        disabled={item.status === 'Claimed'}
+                        disabled={item.hasClaim}
                         onPress={() => {
                           setClaimRecipientAddress(deliveryAddress);
                           setSelectedOfferForClaim(item);
                         }}
                       >
-                        <Ionicons name={item.status === 'Claimed' ? "checkmark-done-circle" : "gift-outline"} size={17} color="#FFF" style={{ marginRight: 6 }} />
+                        <Ionicons name={item.hasClaim ? "checkmark-done-circle" : "gift-outline"} size={17} color="#FFF" style={{ marginRight: 6 }} />
                         <Text style={styles.primaryActionButtonText}>
-                          {item.status === 'Claimed' ? 'Claimed by Recipient' : 'Claim Item / Accept Offer'}
+                          {item.hasClaim ? `Claim ${item.status || 'Claimed'}` : 'Claim Item / Accept Offer'}
                         </Text>
                       </TouchableOpacity>
 
@@ -3014,6 +3100,36 @@ function MainApp() {
               </TouchableOpacity>
             </View>
 
+            <Text style={styles.sectionLabel}>My Posts</Text>
+            {userPosts.length === 0 ? (
+              <View style={[styles.cardSurface, { backgroundColor: theme.card, borderColor: theme.border, padding: 14, marginBottom: 12 }]}>
+                <Text style={{ color: theme.textDim, fontSize: 13 }}>Your wishes and offers will appear here with their review status.</Text>
+              </View>
+            ) : userPosts.map((post) => {
+              const status = post.moderationStatus || 'pending';
+              const statusColor = status === 'approved'
+                ? theme.accentGreen
+                : status === 'rejected' ? '#DC2626' : '#D97706';
+              return (
+                <View
+                  key={post.id}
+                  style={[styles.cardSurface, { backgroundColor: theme.card, borderColor: theme.border, padding: 14, marginBottom: 10 }]}
+                >
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                    <Text style={{ flex: 1, color: theme.text, fontSize: 14, fontWeight: '700' }}>
+                      {post.title || 'Untitled post'}
+                    </Text>
+                    <Text style={{ color: statusColor, fontSize: 11, fontWeight: '800', textTransform: 'capitalize' }}>
+                      {status}
+                    </Text>
+                  </View>
+                  <Text style={{ color: theme.textFaint, fontSize: 11, marginTop: 4 }}>
+                    {post.type === 'offer' || post.isOffer ? 'Offer' : 'Request'}
+                  </Text>
+                </View>
+              );
+            })}
+
             {/* WISHORA WALLET NAVIGATOR BUTTON (RENAMED FROM MONEY BOX WALLET) */}
             <TouchableOpacity 
               style={[styles.cardSurface, { backgroundColor: theme.card, borderColor: theme.border, marginTop: 6, marginBottom: 14, padding: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}
@@ -3467,7 +3583,7 @@ function MainApp() {
                   {sharedPost?.isOffer ? (
                     <TouchableOpacity
                       style={[styles.primaryActionButton, { marginTop: 10 }]}
-                      disabled={sharedPost.status === 'Claimed'}
+                      disabled={sharedPost.hasClaim || sharedPost.status === 'Claimed'}
                       onPress={() => {
                         setClaimRecipientAddress(deliveryAddress);
                         setSelectedOfferForClaim(sharedPost);
@@ -3475,7 +3591,7 @@ function MainApp() {
                       }}
                     >
                       <Text style={styles.primaryActionButtonText}>
-                        {sharedPost.status === 'Claimed' ? 'Already claimed' : 'Claim this offer'}
+                        {sharedPost.hasClaim || sharedPost.status === 'Claimed' ? 'Already claimed' : 'Claim this offer'}
                       </Text>
                     </TouchableOpacity>
                   ) : null}
@@ -3615,6 +3731,131 @@ function MainApp() {
         </View>
       </Modal>
 
+      {currentScreen === 'admin' && isAdmin && (
+        <View style={{ flex: 1, paddingHorizontal: 20 }}>
+          <View style={styles.internalHeader}>
+            <View>
+              <Text style={[styles.brandText, { color: theme.text }]}>Admin Dashboard</Text>
+              <Text style={{ color: theme.textFaint, fontSize: 11, marginTop: 2 }}>
+                {pendingAdminPosts.length} posts waiting for review
+              </Text>
+            </View>
+          </View>
+
+          <ScrollView
+            style={styles.scrollArea}
+            contentContainerStyle={{ paddingBottom: 120 }}
+            showsVerticalScrollIndicator={false}
+          >
+            {firestoreError ? (
+              <Text style={{ color: '#DC2626', marginBottom: 12 }}>{firestoreError}</Text>
+            ) : null}
+
+            <Text style={styles.sectionLabel}>Pending Queue</Text>
+            {pendingAdminPosts.length === 0 ? (
+              <View style={[styles.cardSurface, { backgroundColor: theme.card, borderColor: theme.border, padding: 14, marginBottom: 14 }]}>
+                <Text style={{ color: theme.textDim, fontSize: 13 }}>There are no posts waiting for review.</Text>
+              </View>
+            ) : pendingAdminPosts.map((post) => (
+              <View
+                key={post.id}
+                style={[styles.cardSurface, { backgroundColor: theme.card, borderColor: theme.border, padding: 14, marginBottom: 12 }]}
+              >
+                <Text style={{ color: theme.text, fontSize: 15, fontWeight: '800' }}>{post.title || 'Untitled post'}</Text>
+                <Text style={{ color: theme.textFaint, fontSize: 11, marginTop: 4 }}>
+                  {(post.type === 'offer' || post.isOffer ? 'Offer' : 'Request')}
+                  {' · '}{post.authorName || post.seekerName || 'Wishora member'}
+                  {' · '}{post.category || 'Uncategorized'}
+                </Text>
+                <Text style={{ color: theme.textDim, fontSize: 12, marginTop: 8, lineHeight: 17 }}>
+                  {post.description || ''}
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                  <TouchableOpacity
+                    style={[styles.primaryActionButton, { flex: 1, marginTop: 0, backgroundColor: theme.accentGreen }]}
+                    disabled={moderatingPostId === post.id}
+                    onPress={() => moderatePost(post.id, 'approved')}
+                  >
+                    <Text style={styles.primaryActionButtonText}>Approve</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.primaryActionButton, { flex: 1, marginTop: 0, backgroundColor: '#DC2626' }]}
+                    disabled={moderatingPostId === post.id}
+                    onPress={() => moderatePost(post.id, 'rejected')}
+                  >
+                    <Text style={styles.primaryActionButtonText}>Reject</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))}
+
+            <Text style={styles.sectionLabel}>All Requests &amp; Offers</Text>
+            {adminPosts.length === 0 ? (
+              <View style={[styles.cardSurface, { backgroundColor: theme.card, borderColor: theme.border, padding: 14, marginBottom: 14 }]}>
+                <Text style={{ color: theme.textDim, fontSize: 13 }}>No posts have been submitted yet.</Text>
+              </View>
+            ) : adminPosts.map((post) => {
+              const claimStatus = post.isOffer ? claimStatusByPostId.get(post.id) : null;
+              const hasOpenClaim = claimStatus === 'Claimed' || claimStatus === 'Disputed';
+              return (
+                <View
+                  key={post.id}
+                  style={[styles.cardSurface, { backgroundColor: theme.card, borderColor: theme.border, padding: 14, marginBottom: 12 }]}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
+                    <Text style={{ flex: 1, color: theme.text, fontSize: 14, fontWeight: '800' }}>
+                      {post.title || 'Untitled post'}
+                    </Text>
+                    <Text style={{ color: post.moderationStatus === 'approved' ? theme.accentGreen : post.moderationStatus === 'rejected' ? '#DC2626' : '#D97706', fontSize: 10, fontWeight: '800', textTransform: 'capitalize' }}>
+                      {post.moderationStatus || 'unreviewed'}
+                    </Text>
+                  </View>
+                  <Text style={{ color: theme.textFaint, fontSize: 11, marginTop: 4 }}>
+                    {post.type === 'offer' || post.isOffer ? 'Offer' : 'Request'}
+                    {' · '}{post.authorName || post.seekerName || 'Wishora member'}
+                    {' · '}{post.category || 'Uncategorized'}
+                  </Text>
+                  {post.isOffer ? (
+                    <View style={{ marginTop: 10 }}>
+                      <Text style={{ color: theme.textDim, fontSize: 12 }}>
+                        Claim status: {claimStatus || 'Unclaimed'}
+                      </Text>
+                      {hasOpenClaim ? (
+                        <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                          {claimStatus === 'Claimed' ? (
+                            <TouchableOpacity
+                              style={[styles.primaryActionButton, { flex: 1, marginTop: 0, backgroundColor: '#D97706' }]}
+                              disabled={updatingClaimPostId === post.id}
+                              onPress={() => updateClaimStatus(post.id, 'Disputed')}
+                            >
+                              <Text style={styles.primaryActionButtonText}>Flag Dispute</Text>
+                            </TouchableOpacity>
+                          ) : null}
+                          <TouchableOpacity
+                            style={[styles.primaryActionButton, { flex: 1, marginTop: 0, backgroundColor: theme.accentGreen }]}
+                            disabled={updatingClaimPostId === post.id}
+                            onPress={() => updateClaimStatus(post.id, 'Resolved')}
+                          >
+                            <Text style={styles.primaryActionButtonText}>Resolve</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.primaryActionButton, { flex: 1, marginTop: 0, backgroundColor: '#DC2626' }]}
+                            disabled={updatingClaimPostId === post.id}
+                            onPress={() => updateClaimStatus(post.id, 'Cancelled')}
+                          >
+                            <Text style={styles.primaryActionButtonText}>Cancel</Text>
+                          </TouchableOpacity>
+                        </View>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+
       {/* ==================================================================== */}
       {/* BOTTOM NAVIGATION BAR (POLISHED LIGHT THEME)                         */}
       {/* ==================================================================== */}
@@ -3647,6 +3888,13 @@ function MainApp() {
             <Ionicons name="person-circle-outline" size={21} color={currentScreen === 'profile' ? theme.primary : theme.textMuted} />
             <Text style={[styles.navItemLabel, { color: currentScreen === 'profile' ? theme.primary : theme.textMuted }]}>Profile</Text>
           </TouchableOpacity>
+
+          {isAdmin ? (
+            <TouchableOpacity style={styles.navItem} onPress={() => setCurrentScreen('admin')}>
+              <Ionicons name="shield-checkmark-outline" size={21} color={currentScreen === 'admin' ? theme.primary : theme.textMuted} />
+              <Text style={[styles.navItemLabel, { color: currentScreen === 'admin' ? theme.primary : theme.textMuted }]}>Admin</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       </View>
     </SafeAreaView>
