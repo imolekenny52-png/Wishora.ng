@@ -82,6 +82,8 @@ export function friendlyError(error) {
     case 'auth/invalid-api-key':
     case 'auth/api-key-not-valid':
       return 'Firebase rejected this app’s API key. Check the Firebase app configuration.';
+    case 'DEVELOPER_ERROR':
+      return 'Google sign-in is not configured for this app build. Check the Firebase OAuth client IDs, app ID, and signing certificate.';
     case 'auth/keychain-error':
       return 'iOS could not access secure sign-in storage. Reinstall a properly signed development build and try again.';
     case 'auth/requires-recent-login':
@@ -89,6 +91,8 @@ export function friendlyError(error) {
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
       return 'Email or password is incorrect.';
+    case 'auth/account-exists-with-different-credential':
+      return 'An account already exists for this email with a different sign-in method. Sign in with that method instead.';
     case 'auth/user-not-found':
       return 'No account was found for that email.';
     default:

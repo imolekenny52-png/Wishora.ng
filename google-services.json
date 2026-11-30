@@ -14,7 +14,15 @@
       },
       "oauth_client": [
         {
-          "client_id": "349127070612-64ffmnqkdu0t0qi8a21kv91l9vo0h3l8.apps.googleusercontent.com",
+          "client_id": "349127070612-j1gtr0i5i7ob7v4nc59tahkkq2b02d07.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.anonymous.wishora",
+            "certificate_hash": "008320cd48a60624fe016cf4c597d488f57c4674"
+          }
+        },
+        {
+          "client_id": "349127070612-rulmqq4kutibep837de1o724ks1nnp05.apps.googleusercontent.com",
           "client_type": 3
         }
       ],
@@ -31,10 +39,10 @@
               "client_type": 3
             },
             {
-              "client_id": "349127070612-kuk8quld8scue72e2ai3jsccdbig66mb.apps.googleusercontent.com",
+              "client_id": "349127070612-ducrpuq0m29uhg4mu7d4l0hn20nj3ma7.apps.googleusercontent.com",
               "client_type": 2,
               "ios_info": {
-                "bundle_id": "com.claxxiq.wishora-native"
+                "bundle_id": "com.anonymous.wishora"
               }
             }
           ]

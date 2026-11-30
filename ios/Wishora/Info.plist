@@ -37,6 +37,12 @@
           <string>app-1-349127070612-ios-d0667b8dcc621a0be9b581</string>
         </array>
       </dict>
+      <dict>
+        <key>CFBundleURLSchemes</key>
+        <array>
+          <string>com.googleusercontent.apps.349127070612-ducrpuq0m29uhg4mu7d4l0hn20nj3ma7</string>
+        </array>
+      </dict>
     </array>
     <key>CFBundleVersion</key>
     <string>1</string>

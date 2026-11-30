@@ -13,7 +13,16 @@
       "googleServicesFile": "./GoogleService-Info.plist",
       "associatedDomains": [
         "applinks:wishora.ng"
-      ]
+      ],
+      "infoPlist": {
+        "CFBundleURLTypes": [
+          {
+            "CFBundleURLSchemes": [
+              "com.googleusercontent.apps.349127070612-ducrpuq0m29uhg4mu7d4l0hn20nj3ma7"
+            ]
+          }
+        ]
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -75,7 +84,13 @@
           "photosPermission": "Allow Wishora to access your photo library to share gift item pictures."
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosDependencyManager": "spm"
+        }
+      ]
     ]
   }
 }

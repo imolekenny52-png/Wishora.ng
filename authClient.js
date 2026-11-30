@@ -1,6 +1,7 @@
 import { auth } from './firebaseConfig';
 import {
   createUserWithEmailAndPassword,
+  GoogleAuthProvider,
   linkWithCredential,
   onAuthStateChanged,
   PhoneAuthProvider,
@@ -9,6 +10,7 @@ import {
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
   updateProfile
 } from 'firebase/auth';
@@ -22,6 +24,7 @@ export function getAuth() {
 
 export {
   createUserWithEmailAndPassword,
+  GoogleAuthProvider,
   linkWithCredential,
   onAuthStateChanged,
   PhoneAuthProvider,
@@ -29,9 +32,16 @@ export {
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
   updateProfile
 };
+
+export function signInWithGoogle(authInstance) {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  return signInWithPopup(authInstance, provider);
+}
 
 function clearRecaptchaVerifier() {
   if (recaptchaVerifier) {

@@ -31,6 +31,7 @@ import {
   sendPasswordResetEmail,
   reload,
   updateProfile,
+  signInWithGoogle,
   startPhoneVerification,
   PhoneAuthProvider,
   linkWithCredential
@@ -903,6 +904,44 @@ function MainApp() {
         nativeErrorMessage: error?.nativeErrorMessage ?? null
       });
       Alert.alert('Sign-in Failed', friendlyError(error));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleGoogleAuth = async () => {
+    setAuthBusy(true);
+    authCompletionHandled.current = false;
+    try {
+      const credential = await signInWithGoogle(getAuth());
+      if (!credential) return;
+
+      const user = credential.user;
+      authPendingProfileRef.current = null;
+      setAuthPendingProfile(null);
+      setAuthEmailError('');
+      setAuthPhoneError('');
+      setAuthEmailMessage(user.emailVerified ? 'Google has verified your email address.' : '');
+
+      if (isFullyVerified(user, Platform.OS !== 'web')) {
+        await finishVerifiedAuth();
+        return;
+      }
+
+      setAuthPhone(user.phoneNumber || '');
+      setAuthPhoneE164('');
+      setAuthVerificationId('');
+      setAuthVerificationCode('');
+      setAuthVerificationStep(true);
+      setIsLoggedOut(true);
+    } catch (error) {
+      if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(error?.code)) return;
+      console.error('Firebase Google sign-in failed:', {
+        code: error?.code || 'unknown',
+        nativeErrorCode: error?.nativeErrorCode ?? null,
+        nativeErrorMessage: error?.nativeErrorMessage ?? null
+      });
+      Alert.alert('Google Sign-in Failed', friendlyError(error));
     } finally {
       setAuthBusy(false);
     }
@@ -1870,11 +1909,14 @@ function MainApp() {
 
               <View style={styles.authSocialRow}>
                 <TouchableOpacity 
-                  style={[styles.authSocialPill, styles.authGooglePill]}
-                  onPress={() => Alert.alert('Google sign-in unavailable', 'Google OAuth is not configured yet.')}
+                  style={[styles.authSocialPill, styles.authGooglePill, { opacity: authBusy ? 0.6 : 1 }]}
+                  onPress={handleGoogleAuth}
+                  disabled={authBusy}
                 >
                   <Image source={require('./assets/google-g.png')} style={styles.authSocialIcon} />
-                  <Text style={[styles.authSocialPillText, { color: '#3C4043' }]}>Continue with Google</Text>
+                  <Text style={[styles.authSocialPillText, { color: '#3C4043' }]}>
+                    {authBusy ? 'Connecting to Google…' : 'Continue with Google'}
+                  </Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity 

@@ -2,6 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CLIENT_ID</key>
+	<string>349127070612-ducrpuq0m29uhg4mu7d4l0hn20nj3ma7.apps.googleusercontent.com</string>
+	<key>REVERSED_CLIENT_ID</key>
+	<string>com.googleusercontent.apps.349127070612-ducrpuq0m29uhg4mu7d4l0hn20nj3ma7</string>
+	<key>ANDROID_CLIENT_ID</key>
+	<string>349127070612-j1gtr0i5i7ob7v4nc59tahkkq2b02d07.apps.googleusercontent.com</string>
 	<key>API_KEY</key>
 	<string>AIzaSyDQdCfvkut22HsirPmk0-z2rnLoIdnxdGg</string>
 	<key>GCM_SENDER_ID</key>
